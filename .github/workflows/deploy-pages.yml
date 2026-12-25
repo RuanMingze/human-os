@@ -23,32 +23,24 @@ jobs:
       - name: 检出仓库
         uses: actions/checkout@v4
 
+      # 版本由 package.json 的 packageManager 字段唯一决定，action 不允许再传 version，
+      # 否则会报 Multiple versions of pnpm specified（ERR_PNPM_BAD_PM_VERSION）。
       - name: 安装 pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 11
 
       - name: 安装 Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
 
-      # 3D 模型与贴图是二进制，不进 Git，构建前按登记册从 Poly Haven（CC0）拉取。
-      # 缓存键绑定登记册，资源清单一改即失效重下，避免用到过期素材。
-      - name: 缓存合规素材
-        uses: actions/cache@v4
-        with:
-          path: public/assets
-          key: polyhaven-assets-${{ hashFiles('src/assets/registry.ts', 'scripts/fetch-assets.mjs') }}
-          restore-keys: |
-            polyhaven-assets-
-
-      - name: 拉取合规素材
-        run: node scripts/fetch-assets.mjs --verify
+      # 3D 模型与贴图随仓库提交，构建机只做离线校验（文件在位 + md5 与登记册一致），
+      # 不访问来源站。需要重建素材时才手动跑 pnpm assets:fetch。
+      - name: 校验合规素材
+        run: node scripts/fetch-assets.mjs --verify-only
 
       - name: 类型检查
         run: pnpm exec tsc --noEmit

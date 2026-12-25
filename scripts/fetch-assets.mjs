@@ -9,6 +9,7 @@
  *   node scripts/fetch-assets.mjs            # 拉取缺失文件
  *   node scripts/fetch-assets.mjs --force     # 全部重下
  *   node scripts/fetch-assets.mjs --verify     # 拉取后逐个核对 md5
+ *   node scripts/fetch-assets.mjs --verify-only # 只做离线校验，不发任何网络请求（CI 用）
  */
 
 import { createHash } from 'node:crypto';
@@ -26,6 +27,8 @@ const REQUEST_TIMEOUT = 60000;
 
 const FORCE = process.argv.includes('--force');
 const VERIFY = process.argv.includes('--verify');
+/** 纯离线模式：素材随仓库提交，构建机只需确认文件在位且摘要一致，不依赖来源站可达 */
+const VERIFY_ONLY = process.argv.includes('--verify-only');
 
 /**
  * 模型清单。
@@ -248,6 +251,15 @@ async function verifyAgainstRegistry() {
 
 async function main() {
   log(`[fetch-assets] 目标目录：${join(PUBLIC_DIR, 'assets')}`);
+  if (VERIFY_ONLY) {
+    await verifyAgainstRegistry();
+    if (process.exitCode === 1) {
+      fail('素材校验未通过');
+      return;
+    }
+    log('[fetch-assets] 离线校验通过');
+    return;
+  }
   for (const model of MODELS) {
     await fetchModel(model);
   }
