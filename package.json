@@ -1,0 +1,25 @@
+{
+  "name": "human-os",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "人类OS：以操作系统隐喻呈现的生活模拟器。启动即出生，睡眠即休整，关机即终局。",
+  "packageManager": "pnpm@11.7.0",
+  "scripts": {
+    "assets:fetch": "node scripts/fetch-assets.mjs",
+    "assets:verify": "node scripts/fetch-assets.mjs --verify",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.14.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.5"
+  }
+}

@@ -1,0 +1,79 @@
+name: 构建并部署到 GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: 构建静态产物
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      # 3D 模型与贴图是二进制，不进 Git，构建前按登记册从 Poly Haven（CC0）拉取。
+      # 缓存键绑定登记册，资源清单一改即失效重下，避免用到过期素材。
+      - name: 缓存合规素材
+        uses: actions/cache@v4
+        with:
+          path: public/assets
+          key: polyhaven-assets-${{ hashFiles('src/assets/registry.ts', 'scripts/fetch-assets.mjs') }}
+          restore-keys: |
+            polyhaven-assets-
+
+      - name: 拉取合规素材
+        run: node scripts/fetch-assets.mjs --verify
+
+      - name: 类型检查
+        run: pnpm exec tsc --noEmit
+
+      - name: 构建
+        run: pnpm exec vite build
+
+      - name: 配置 Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: 上传产物
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: 发布
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: 部署到 Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
