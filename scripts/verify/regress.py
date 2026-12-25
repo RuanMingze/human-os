@@ -143,9 +143,6 @@ with open_page(URL, width=1440, height=900) as pg:
     else:
         print("terminal tail:", pg.eval_on_selector(".terminal-output", "el => el.innerText.slice(-400)"), flush=True)
     try:
-        # 失败时把终端最后几行打出来：能立刻区分「指令没被接收」和「对话框没渲染」
-        print("terminal tail:", pg.eval_on_selector(".terminal-output", "el => el.innerText.slice(-400)"), flush=True)
-    try:
         pg.wait_for_function(
             # 终局要先归档一生记录（IndexedDB 写事务），软件渲染下这段本地存储往返可达十几秒
             "() => document.querySelector('.death-overlay')?.getAttribute('data-visible') === 'true'",
