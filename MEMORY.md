@@ -85,3 +85,14 @@
 - 剧情：src/story/engine.ts、event-scheduler.ts、random-events.ts、scripts/
 - 对话框/抽屉/Toast：src/ui/dialog.ts、drawer.ts、toast.ts；桌面：src/ui/desktop.ts
 - 架构文档：docs/ARCHITECTURE.md；资源合规：src/assets/RESOURCES-LICENSES.md
+
+## 本轮新增（部署形态）
+
+- 资源路径不能写死 `/assets/...`：`vite.config.ts` 的 `base: './'` 只改 HTML 里的引用，TS 里手写的绝对路径不会被改写。
+  统一走 `src/assets/registry.ts` 的 `resolveAssetUrl()`，它基于 `import.meta.env.BASE_URL` 拼接；新增资源时必须用它，不要再拼裸路径。
+- 地面贴图基准路径 `'assets/textures/grass_ground'` 已去掉前导斜杠，`loadRegisteredTextureSet` 内部同样走 `resolveAssetUrl`。
+- 子路径验证方法：把 `dist` 复制成 `/tmp/pages-sim/human-os`，`python3 -m http.server 4180 --directory /tmp/pages-sim`，
+  打开 `http://127.0.0.1:4180/human-os/`，断言 HTTP >= 400 的请求数为 0、`.view-loading` 已释放。根路径跑通不代表子路径跑通。
+- 二进制（png/jpg/gltf/bin/mp4）无法经 GitHub 文本接口提交，素材要么随仓库用 Git 通道推送，要么由 CI 现拉；
+  `scripts/fetch-assets.mjs` 的 `include` 键必须原样保留（含 `textures/` 前缀），否则 glTF 内部引用 404 退化成白模。
+- `pnpm exec` 在无网/离线校验场景会触发安装检查而失败，脚本一律直调 `./node_modules/.bin/*`。

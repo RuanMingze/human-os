@@ -28,10 +28,26 @@
 
 ```bash
 pnpm install
-pnpm dev      # 开发服务器
-pnpm build    # 类型检查 + 生产构建，产物在 dist/
-pnpm preview  # 预览生产构建
+pnpm dev              # 开发服务器
+pnpm assets:verify    # 核对 public/assets 里的 CC0 素材是否齐全且摘要一致
+pnpm build            # 类型检查 + 生产构建，产物在 dist/
+pnpm preview          # 预览生产构建
 ```
+
+`public/assets` 里的模型与贴图是本仓库的一部分，克隆后即可直接构建，构建过程不需要访问任何外部素材站。
+若单独删空过该目录，用 `pnpm assets:fetch` 按登记册从 Poly Haven（CC0）重新拉取。
+
+### 线上试玩与部署
+
+线上站点由 GitHub Actions 构建后发布到 GitHub Pages，推送 `main` 即触发：
+
+```bash
+git push origin main      # 触发 .github/workflows/deploy-pages.yml
+```
+
+工作流顺序：安装依赖 → 校验并补齐 CC0 素材 → `tsc --noEmit` → `vite build` → 上传产物 → 发布 Pages。
+`vite.config.ts` 的 `base` 为相对路径，同一个 `dist/` 既能放在域名根目录，也能放在 `/<仓库名>/` 子路径下运行，
+不需要为两种部署形态各打一次包。
 
 ## 目录结构
 
@@ -114,3 +130,12 @@ python3 scripts/verify/shots.py     # 生成工程根目录 01–06 截图
 ```
 
 脚本会等 `.topbar` 出现、再等 `.view-loading` 遮罩消失，确保断言与截图都发生在真实资产就绪之后。
+
+验证子路径部署（模拟 GitHub Pages 的 `/<仓库名>/` 形态）：
+
+```bash
+pnpm build
+mkdir -p /tmp/pages-sim && cp -r dist /tmp/pages-sim/human-os
+python3 -m http.server 4180 --bind 127.0.0.1 --directory /tmp/pages-sim
+# 浏览器打开 http://127.0.0.1:4180/human-os/
+```
