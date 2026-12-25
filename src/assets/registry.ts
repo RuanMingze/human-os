@@ -183,6 +183,33 @@ export const ASSET_REGISTRY: readonly AssetEntry[] = [
   }
 ] as const;
 
+/** 单个资源的加载尝试次数：静态托管 CDN（含 GitHub Pages）会间歇返回 503，一次失败就退化成占位物太脆 */
+const ASSET_RETRY_LIMIT = 3;
+/** 重试退避基数（毫秒），按尝试次数线性放大 */
+const ASSET_RETRY_DELAY_MS = 320;
+
+/**
+ * 加载重试包装：网络抖动时给同一资源多次机会，仍失败才向上抛，
+ * 由调用方决定是保留占位物还是整体失败。
+ */
+async function withAssetRetry<T>(label: string, task: () => Promise<T>): Promise<T> {
+  let lastError: unknown = null;
+  for (let attempt = 1; attempt <= ASSET_RETRY_LIMIT; attempt += 1) {
+    try {
+      return await task();
+    } catch (error) {
+      lastError = error;
+      if (attempt < ASSET_RETRY_LIMIT) {
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, ASSET_RETRY_DELAY_MS * attempt);
+        });
+      }
+    }
+  }
+  const reason = lastError instanceof Error ? lastError.message : String(lastError);
+  throw new Error(`资源加载失败（已重试 ${ASSET_RETRY_LIMIT} 次）：${label} → ${reason}`);
+}
+
 const gltfLoader = new GLTFLoader();
 /** 原始 GLTF 资源缓存：几何与贴图共享，每次请求克隆出独立实例，避免多处变换互相污染 */
 const gltfCache = new Map<string, GLTF>();
@@ -233,7 +260,8 @@ export async function loadRegisteredModel(id: string): Promise<LoadedModel> {
 
   let source = gltfCache.get(id);
   if (!source) {
-    source = await gltfLoader.loadAsync(resolveAssetUrl(entry.localPath));
+    const url = resolveAssetUrl(entry.localPath);
+    source = await withAssetRetry(entry.localPath, () => gltfLoader.loadAsync(url));
     gltfCache.set(id, source);
   }
 
@@ -273,7 +301,8 @@ export async function loadRegisteredTextureSet(
     const cacheKey = `${id}:${key}`;
     const cached = textureCache.get(cacheKey);
     if (cached) return cached;
-    const texture = await textureLoader.loadAsync(resolveAssetUrl(`${basePath}/${key}`));
+    const url = resolveAssetUrl(`${basePath}/${key}`);
+    const texture = await withAssetRetry(`${basePath}/${key}`, () => textureLoader.loadAsync(url));
     texture.colorSpace = colorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
