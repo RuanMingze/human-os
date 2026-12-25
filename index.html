@@ -13,6 +13,101 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23121c24'/%3E%3Ctext x='6' y='22' font-family='monospace' font-size='15' fill='%234fd1b5'%3E%3E_%3C/text%3E%3C/svg%3E"
     />
     <title>人类OS</title>
+    <style>
+      /* 启动兜底提示：只在入口资源反复取不到时出现，样式内联以免再依赖任何外部文件 */
+      #boot-fallback {
+        position: fixed;
+        inset: 0;
+        z-index: 999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 24px;
+        text-align: center;
+        background: radial-gradient(circle at 50% 45%, #16222b 0%, #070d12 76%);
+        color: #8fa6b1;
+        font: 14px/1.7 system-ui, -apple-system, "PingFang SC", sans-serif;
+      }
+      #boot-fallback strong {
+        color: #e0b36c;
+        font-family: ui-monospace, monospace;
+        letter-spacing: 0.22em;
+        font-weight: 600;
+      }
+    </style>
+    <script>
+      /* 静态托管 CDN 会间歇返回 503：入口脚本与样式表加载失败时自动重建请求，
+         三次仍失败才显示可读的提示，避免用户停在一块纯白页面上。 */
+      (function () {
+        var MAX_RETRY = 3;
+        var attempts = new Map();
+
+        function buildUrl(url, attempt) {
+          return url + (url.indexOf('?') === -1 ? '?' : '&') + 'retry=' + attempt;
+        }
+
+        function showFallback() {
+          if (document.getElementById('boot-fallback')) return;
+          var box = document.createElement('div');
+          box.id = 'boot-fallback';
+          var title = document.createElement('strong');
+          title.textContent = '接入中断';
+          var text = document.createElement('p');
+          text.textContent = '入口资源连续多次未能取回。刷新页面即可重新接入，生命档案保存在本地数据库中。';
+          var button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = '重新接入';
+          button.style.cssText =
+            'min-height:44px;padding:10px 22px;border-radius:10px;border:1px solid #2c3d49;' +
+            'background:#121c24;color:#dce7ec;font:inherit;cursor:pointer;';
+          button.addEventListener('click', function () {
+            window.location.reload();
+          });
+          box.append(title, text, button);
+          document.body.appendChild(box);
+        }
+
+        function retry(node) {
+          var url = node.src || node.href || '';
+          if (!url) return;
+          var count = attempts.get(url) || 0;
+          if (count >= MAX_RETRY) {
+            showFallback();
+            return;
+          }
+          attempts.set(url, count + 1);
+          var clone;
+          if (node.tagName === 'SCRIPT') {
+            clone = document.createElement('script');
+            clone.type = 'module';
+            clone.src = buildUrl(url, count + 1);
+          } else {
+            clone = document.createElement('link');
+            clone.rel = 'stylesheet';
+            clone.href = buildUrl(url, count + 1);
+          }
+          node.parentNode.insertBefore(clone, node.nextSibling);
+        }
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            var node = event.target;
+            if (!node || !node.tagName) return;
+            if (node.tagName === 'SCRIPT' && node.type === 'module') {
+              retry(node);
+              return;
+            }
+            if (node.tagName === 'LINK' && node.rel === 'stylesheet') {
+              retry(node);
+            }
+          },
+          true
+        );
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>
