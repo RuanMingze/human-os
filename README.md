@@ -1,5 +1,7 @@
 # 人类OS（HumanOS）
 
+线上试玩：<https://ruanmingze.github.io/human-os/>　·　仓库：<https://github.com/RuanMingze/human-os>
+
 以操作系统隐喻呈现的生活模拟器。启动即出生，睡眠即休整，关机即终局。
 
 ## 核心设定
@@ -91,6 +93,11 @@ src/
 桌面只有两处可展开的界面层：超级终端与记忆管理器。两者同时打开时，终端自动靠左收缩（`terminal--docked`），应用图标让到左下（`desktop--docked`），记忆管理器以右上锚点展开，互不遮挡；关闭记忆管理器后终端回到屏幕中央。库存以右侧抽屉呈现，`Esc` 或遮罩点击关闭。
 
 ## 界面截图
+
+线上 GitHub Pages 部署（`https://ruanmingze.github.io/human-os/`）的实际首屏，子路径部署与素材加载均已验证：
+
+![线上首屏](07-live-pages.png)
+
 
 | 文件 | 画面 |
 | --- | --- |

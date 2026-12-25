@@ -96,3 +96,14 @@
 - 二进制（png/jpg/gltf/bin/mp4）无法经 GitHub 文本接口提交，素材要么随仓库用 Git 通道推送，要么由 CI 现拉；
   `scripts/fetch-assets.mjs` 的 `include` 键必须原样保留（含 `textures/` 前缀），否则 glTF 内部引用 404 退化成白模。
 - `pnpm exec` 在无网/离线校验场景会触发安装检查而失败，脚本一律直调 `./node_modules/.bin/*`。
+
+## 发布通道的坑（GitHub）
+
+- 客户端导出的文件走服务端 download-audit，非企业账号直接 skipped，用户端永远拿不到包；交付整包必须走 Git 通道或在线站点。
+- GitHub 拒绝 OAuth App 推送 `.github/workflows/*.yml`：必须带 `workflow` scope，否则报 `refusing to allow an OAuth App to create or update workflow`。
+  授权命令：`gh auth login --hostname github.com --web -s workflow`；`gh auth logout -h github.com` 先清旧 token，否则沿用旧 scope。
+- `pnpm/action-setup@v4` 不能同时传 `version` 与 package.json 的 `packageManager`，会报 `ERR_PNPM_BAD_PM_VERSION`；只保留 packageManager 字段。
+- `actions/configure-pages@v5` 的 `enablement: true` 在仓库从未启用过 Pages 时会报 `Resource not accessible by integration`，
+  GITHUB_TOKEN 建不了 Pages site。用账号权限先建：`gh api --method POST repos/<owner>/<repo>/pages -f build_type=workflow`，之后 workflow 正常。
+- Pages 站点地址固定为 `https://<owner>.github.io/<repo>/`，与 `vite.config.ts` 的 `base: './'` 配合，无需按环境重打包。
+- 首次 `gh auth login` 的浏览器打开一定失败（容器无 dbus），但不影响 device flow，终端里照样完成轮询，日志里 `Failed opening a web browser` 可忽略。
