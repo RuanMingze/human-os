@@ -1,6 +1,15 @@
 import { PLAYER } from '@/config/constants';
 import { physicsWorld } from './physics-world';
 
+/**
+ * 外部输入意图：由触控摇杆或其它输入设备给出。
+ * forward 前进为正、strafe 右移为正，取值范围 [-1, 1]，绝对值同时表示步速比例。
+ */
+export interface WalkIntent {
+  forward: number;
+  strafe: number;
+}
+
 export interface ControllerState {
   /** 玩家世界坐标 */
   position: { x: number; y: number; z: number };
@@ -22,6 +31,8 @@ export class PlayerController {
   private readonly keys = new Set<string>();
   /** 初始朝向世界 -z（场景道具所在方向），与视野基准一致 */
   private yaw = Math.PI;
+  /** 触控摇杆等外部输入给出的意图；为 null 表示没有外部输入 */
+  private virtualAxes: WalkIntent | null = null;
   private attached = false;
 
   /** 绑定全局键盘事件；重复绑定安全 */
@@ -31,6 +42,14 @@ export class PlayerController {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+  }
+
+  /**
+   * 写入外部输入意图。键盘有输入时键盘优先，避免外接键盘与摇杆互相打架；
+   * 没有键盘输入时按摇杆幅度决定步速（推一半就走一半速度）。
+   */
+  setVirtualAxes(axes: WalkIntent | null): void {
+    this.virtualAxes = axes;
   }
 
   detach(): void {
@@ -78,20 +97,31 @@ export class PlayerController {
 
   /** 每帧更新：计算期望速度并写入物理世界，返回相机跟随所需状态 */
   update(deltaSeconds: number): ControllerState {
-    const forward = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
+    const keyboardForward = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) -
       (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-    const strafe = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
+    const keyboardStrafe = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) -
       (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+    const keyboardMoving = keyboardForward !== 0 || keyboardStrafe !== 0;
+
+    let forward = keyboardForward;
+    let strafe = keyboardStrafe;
+    let magnitude = keyboardMoving ? 1 : 0;
+
+    if (!keyboardMoving && this.virtualAxes) {
+      forward = this.virtualAxes.forward;
+      strafe = this.virtualAxes.strafe;
+      magnitude = Math.min(1, Math.hypot(strafe, forward));
+    }
 
     let velocityX = 0;
     let velocityZ = 0;
-    const moving = forward !== 0 || strafe !== 0;
+    const moving = magnitude > 0;
 
     if (moving) {
       // 首版视野基准朝向为世界 -z；右向为世界 +x
-      const magnitude = Math.hypot(strafe, forward);
-      velocityX = (strafe / magnitude) * PLAYER.WALK_SPEED;
-      velocityZ = (-forward / magnitude) * PLAYER.WALK_SPEED;
+      const length = Math.hypot(strafe, forward);
+      velocityX = (strafe / length) * PLAYER.WALK_SPEED * magnitude;
+      velocityZ = (-forward / length) * PLAYER.WALK_SPEED * magnitude;
 
       const targetYaw = Math.atan2(velocityX, velocityZ);
       this.yaw = this.smoothAngle(this.yaw, targetYaw, PLAYER.TURN_DAMPING, deltaSeconds);

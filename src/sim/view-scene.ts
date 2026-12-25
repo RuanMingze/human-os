@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { physicsWorld } from './physics-world';
 import { PlayerController } from './player-controller';
+import type { WalkIntent } from './player-controller';
 import { PLAYER, PICKABLE_PROPS } from '@/config/constants';
 import { loadRegisteredModel, loadRegisteredTextureSet, type LoadedModel } from '@/assets/registry';
 import {
@@ -75,6 +76,8 @@ export class ViewScene {
   private disposed = false;
   private loadingOverlay: HTMLElement | null = null;
   private vignette: HTMLElement | null = null;
+  /** 图形上下文被系统回收时盖在画面上的恢复提示层 */
+  private suspendedOverlay: HTMLElement | null = null;
   private ground: THREE.Mesh | null = null;
   private frameCounter = 0;
   private frameTimer = 0;
@@ -120,6 +123,11 @@ export class ViewScene {
       this.qualityTier = 2;
     }
     this.container.appendChild(renderer.domElement);
+    // iOS Safari 在切后台、内存吃紧或 WebGL 上下文数量超限时会回收上下文；
+    // 不让默认行为吞掉事件，three 才能在 restored 后重建着色器与贴图，
+    // 我们自己只负责在丢失期间给出一层可读的提示，而不是留一块黑屏。
+    renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost, false);
+    renderer.domElement.addEventListener('webglcontextrestored', this.handleContextRestored, false);
     this.renderer = renderer;
 
     // 暗角：镜头边缘压暗，把注意力收进画面中心，也遮住天穹与地面的接缝
@@ -192,6 +200,49 @@ export class ViewScene {
     this.resizeObserver.observe(this.container);
     this.releaseLoadingOverlay();
   }
+
+  /**
+   * 外部输入通道：触控摇杆把意图写进控制器，与键盘走同一条路径，
+   * 移动端不需要另建一套移动逻辑，物理与拾取判定保持单一实现。
+   */
+  setWalkIntent(intent: WalkIntent | null): void {
+    this.controller.setVirtualAxes(intent);
+  }
+
+  private handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    if (this.suspendedOverlay) return;
+    const overlay = document.createElement('div');
+    overlay.className = 'view-suspended';
+    overlay.setAttribute('role', 'alert');
+
+    const title = document.createElement('p');
+    title.className = 'view-suspended-title';
+    title.textContent = '视野中断';
+    const text = document.createElement('p');
+    text.className = 'view-suspended-text';
+    text.textContent = '图形上下文被系统回收，正在等待恢复。恢复失败时重载页面，记忆与库存都在本地数据库中，不会丢失。';
+
+    const reload = document.createElement('button');
+    reload.className = 'button button--ghost';
+    reload.type = 'button';
+    reload.textContent = '重新载入视野';
+    reload.addEventListener('click', () => window.location.reload());
+
+    overlay.append(title, text, reload);
+    this.container.appendChild(overlay);
+    this.suspendedOverlay = overlay;
+  };
+
+  private handleContextRestored = (): void => {
+    this.suspendedOverlay?.remove();
+    this.suspendedOverlay = null;
+    // 恢复后帧计时基准仍是丢失前的时间戳，不清零会让第一帧算出一个巨大的 delta
+    this.lastFrameStamp = 0;
+    this.frameCounter = 0;
+    this.frameTimer = 0;
+    this.resize();
+  };
 
   /** 视野遮罩：模型与贴图就绪前盖住画面，避免暴露程序化占位的过渡状态 */
   private mountLoadingOverlay(): void {
@@ -764,6 +815,10 @@ export class ViewScene {
 
   dispose(): void {
     this.disposed = true;
+    this.renderer?.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
+    this.renderer?.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
+    this.suspendedOverlay?.remove();
+    this.suspendedOverlay = null;
     this.loadingOverlay?.remove();
     this.loadingOverlay = null;
     this.vignette?.remove();

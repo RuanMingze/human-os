@@ -107,3 +107,17 @@
   GITHUB_TOKEN 建不了 Pages site。用账号权限先建：`gh api --method POST repos/<owner>/<repo>/pages -f build_type=workflow`，之后 workflow 正常。
 - Pages 站点地址固定为 `https://<owner>.github.io/<repo>/`，与 `vite.config.ts` 的 `base: './'` 配合，无需按环境重打包。
 - 首次 `gh auth login` 的浏览器打开一定失败（容器无 dbus），但不影响 device flow，终端里照样完成轮询，日志里 `Failed opening a web browser` 可忽略。
+
+## 移动端支持
+
+- 触控只走 `PlayerController.setVirtualAxes()`，不另建移动逻辑；键盘有输入时键盘优先，避免外接键盘与摇杆互相打架。
+- 摇杆用 Pointer Events，`pointerdown` 必须 `{ passive: false }` 并 `preventDefault()`，否则 iOS 会先滚动再取消手势。
+- 鼠标 (`pointerType === 'mouse'`) 一律不接管，桌面端点击画面不产生位移，保持原有手感。
+- `canvas { touch-action: none }` + `body { overscroll-behavior: none }` 是拖动不带动页面的前提；
+  `input/textarea` 在触控设备上的字号必须 ≥16px，否则 Safari 聚焦时会自动放大整页。
+- 竖屏顶栏必须两行：`flex-wrap: wrap` + `.topbar-vitals { flex: 1 0 100%; flex-wrap: nowrap }`，
+  `vital-track` 的 `min-width` 必须放开到 0，靠收缩而不是折行，否则会顶开下面的剧情面板。
+- 终端在触控设备上不自动聚焦（软键盘会盖住整个画面），由 `focusIfPointerFine()` 按指针类型决定。
+- 全屏窗口必须有明确退出按钮：`TerminalApp.hide()` 只加 `data-hidden`，实例与输出历史都保留。
+- 软渲染环境下，验证脚本里所有"等固定毫秒再看结果"的写法都不成立：关机对话框、终局覆盖层分别要轮询 20s / 90s
+  （终局要等 IndexedDB 归档写事务，实测本机 15 秒才置 `data-visible=true`）。这不是产品缺陷，是测试环境帧率问题。

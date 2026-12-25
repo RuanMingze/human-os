@@ -108,25 +108,52 @@ with open_page(URL, width=1440, height=900) as pg:
 
     print("step: 睡眠", flush=True)
     run_terminal(pg, "sleep")
-    pg.wait_for_timeout(450)
-    RESULTS["sleep_dialog"] = bool(pg.query_selector(".dialog-panel"))
+    # 固定 sleep 在软件渲染下不可靠（一帧可能要数秒），一律用轮询等元素出现
+    try:
+        pg.wait_for_selector(".dialog-panel", timeout=20000)
+        RESULTS["sleep_dialog"] = True
+    except Exception:
+        RESULTS["sleep_dialog"] = False
     tap(pg, ".dialog-action--primary")
-    pg.wait_for_function(
-        "() => (document.querySelector('.topbar-status')?.textContent || '').indexOf('睡眠中') === -1",
-        timeout=30000,
-    )
-    pg.wait_for_timeout(400)
+    # 睡眠要推进时间、整理记忆并落库，软件渲染下 IndexedDB 往返可以拖到几十秒；
+    # 等不到就记为失败继续往下跑，让汇总表同时暴露「睡眠没恢复」与它的连带影响
+    try:
+        pg.wait_for_function(
+            "() => (document.querySelector('.topbar-status')?.textContent || '').indexOf('睡眠中') === -1",
+            timeout=90000,
+        )
+        RESULTS["sleep_recovered"] = True
+    except Exception:
+        RESULTS["sleep_recovered"] = False
+    pg.wait_for_timeout(1500)
 
     print("step: 关机", flush=True)
-    run_terminal(pg, "shutdown")
-    pg.wait_for_timeout(450)
-    danger = pg.query_selector(".dialog-action--danger")
-    RESULTS["shutdown_dialog"] = bool(danger)
-    if danger:
+    # 终端 busy 时会拒绝新指令，重试几次比一次性断言更贴近真实使用
+    RESULTS["shutdown_dialog"] = False
+    for attempt in range(3):
+        run_terminal(pg, "shutdown")
+        try:
+            pg.wait_for_selector(".dialog-action--danger", timeout=20000)
+            RESULTS["shutdown_dialog"] = True
+            break
+        except Exception:
+            print(f"shutdown attempt {attempt + 1} 未出现确认框", flush=True)
+    if RESULTS["shutdown_dialog"]:
         tap(pg, ".dialog-action--danger")
-    pg.wait_for_timeout(1000)
-    death = pg.query_selector(".death-overlay")
-    RESULTS["death_overlay"] = bool(death) and death.get_attribute("data-visible") == "true"
+    else:
+        print("terminal tail:", pg.eval_on_selector(".terminal-output", "el => el.innerText.slice(-400)"), flush=True)
+    try:
+        # 失败时把终端最后几行打出来：能立刻区分「指令没被接收」和「对话框没渲染」
+        print("terminal tail:", pg.eval_on_selector(".terminal-output", "el => el.innerText.slice(-400)"), flush=True)
+    try:
+        pg.wait_for_function(
+            # 终局要先归档一生记录（IndexedDB 写事务），软件渲染下这段本地存储往返可达十几秒
+            "() => document.querySelector('.death-overlay')?.getAttribute('data-visible') === 'true'",
+            timeout=90000,
+        )
+        RESULTS["death_overlay"] = True
+    except Exception:
+        RESULTS["death_overlay"] = False
 
     RESULTS["page_errors"] = pg.page_errors
     RESULTS["console_errors"] = pg.console_errors
@@ -145,6 +172,7 @@ FAILURES = [
         "terminal_docked",
         "terminal_undocked",
         "sleep_dialog",
+        "sleep_recovered",
         "shutdown_dialog",
         "death_overlay",
     )

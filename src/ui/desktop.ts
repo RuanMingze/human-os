@@ -10,6 +10,7 @@ import { bus } from '@/core/event-bus';
 import { storage } from '@/core/storage';
 import { confirmDialog, openDialog } from './dialog';
 import { ToastHost, toast } from './toast';
+import { TouchControls } from './touch-input';
 import { eventScheduler } from '@/story/event-scheduler';
 import { PICKABLE_PROPS } from '@/config/constants';
 import { formatClock } from '@/core/utils';
@@ -38,6 +39,10 @@ export class Desktop {
   private statusNode: HTMLElement | null = null;
   private vitalStrip: HTMLElement | null = null;
   private deathOverlay: HTMLElement | null = null;
+  private touchControls: TouchControls | null = null;
+  /** 粗指针设备：触控摇杆、全屏窗口与软键盘策略都以此为准 */
+  private readonly pointerCoarse =
+    window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
   private readonly unsubscribers: Array<() => void> = [];
   private rafId = 0;
   /** 本场景内已入库的道具种类，防止异步落库期间重复拾取 */
@@ -63,6 +68,14 @@ export class Desktop {
     });
     await this.scene.init();
 
+    if (this.pointerCoarse) {
+      this.touchControls = new TouchControls({
+        surface: this.wallpaper as HTMLElement,
+        onIntent: (intent) => this.scene?.setWalkIntent(intent)
+      });
+      this.touchControls.attach();
+    }
+
     if (this.windowLayer) {
       this.storyPanel = new StoryPanel(this.windowLayer);
       this.storyPanel.mount();
@@ -84,6 +97,9 @@ export class Desktop {
 
   private buildLayout(): void {
     this.root.classList.add('desktop');
+    if (this.pointerCoarse) {
+      this.root.classList.add('desktop--touch');
+    }
 
     this.wallpaper = el('div', { className: 'desktop-wallpaper' });
     this.windowLayer = el('div', { className: 'window-layer' });
@@ -116,11 +132,19 @@ export class Desktop {
       this.terminal = new TerminalApp({
         onOpenMemoryManager: () => this.openMemoryManager(),
         onOpenInventory: () => this.openInventory(),
-        onSleepComplete: () => this.renderTopbar()
+        onSleepComplete: () => this.renderTopbar(),
+        onRequestClose: () => this.closeTerminal()
       });
       this.terminal.mount(this.windowLayer);
     }
-    this.terminal.focus();
+    // 触控设备不自动聚焦输入框：软键盘会在打开窗口的同一帧弹起，把视野整个盖住
+    this.terminal.focusIfPointerFine();
+  }
+
+  /** 收起终端窗口：保留实例与输出历史，图标可再次唤出 */
+  private closeTerminal(): void {
+    this.terminal?.hide();
+    this.scene?.setWalkIntent(null);
   }
 
   private openMemoryManager(): void {
@@ -306,6 +330,8 @@ export class Desktop {
 
   dispose(): void {
     this.running = false;
+    this.touchControls?.detach();
+    this.touchControls = null;
     cancelAnimationFrame(this.rafId);
     for (const off of this.unsubscribers) off();
     this.unsubscribers.length = 0;

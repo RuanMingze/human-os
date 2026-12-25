@@ -12,6 +12,8 @@ export interface TerminalHooks {
   onOpenMemoryManager: () => void;
   onOpenInventory: () => void;
   onSleepComplete: () => void;
+  /** 用户主动收起终端；桌面上可以再从应用图标重新展开 */
+  onRequestClose: () => void;
 }
 
 type OutputKind = 'stdout' | 'system' | 'error' | 'success' | 'command' | 'muted';
@@ -43,7 +45,13 @@ export class TerminalApp {
     const titleBar = el('div', { className: 'terminal-titlebar' });
     const title = el('span', { className: 'terminal-title', text: '超级终端 — bodyctl' });
     const statusDot = el('span', { className: 'terminal-status-dot', dataset: { state: 'active' } });
-    titleBar.append(statusDot, title);
+    const closeButton = el('button', {
+      className: 'terminal-close',
+      text: '×',
+      attrs: { type: 'button', 'aria-label': '收起终端' },
+      onClick: () => this.hooks.onRequestClose()
+    });
+    titleBar.append(statusDot, title, closeButton);
 
     const output = el('div', { className: 'terminal-output', attrs: { role: 'log' } });
     const inputRow = el('div', { className: 'terminal-input-row' });
@@ -63,7 +71,22 @@ export class TerminalApp {
     this.input = input;
 
     this.printBanner();
-    input.focus();
+  }
+
+  /** 展开终端；移动端全屏使用时靠它从图标重新唤出 */
+  show(): void {
+    if (!this.root) return;
+    delete this.root.dataset.hidden;
+  }
+
+  /** 收起终端：只隐藏窗口，进程与输出历史都保留 */
+  hide(): void {
+    if (!this.root) return;
+    this.root.dataset.hidden = 'true';
+  }
+
+  isHidden(): boolean {
+    return this.root?.dataset.hidden === 'true';
   }
 
   /** 侧栏停靠：记忆管理器等副窗口打开时，终端让出屏幕中区 */
@@ -346,6 +369,15 @@ export class TerminalApp {
   }
 
   focus(): void {
+    this.show();
     this.input?.focus();
+  }
+
+  /** 移动端不自动聚焦：软键盘会在打开终端的瞬间盖住整个画面，改为点击输入行再聚焦 */
+  focusIfPointerFine(): void {
+    this.show();
+    if (window.matchMedia('(pointer: fine)').matches) {
+      this.input?.focus();
+    }
   }
 }
