@@ -102,6 +102,8 @@ src/
 | 记忆管理器 | 右侧窗口与终端停靠 | 顶栏之下铺满，终端自动让位 |
 | 剧情面板 | 右下 380px | 贴底抬高一个图标高度，可折叠，拇指区留给摇杆 |
 
+静态托管（GitHub Pages 背后的 CDN）会间歇返回 503，实测 4 次请求里能命中 2 次。为此做了两级兜底：模型与贴图加载带三次重试与线性退避（`withAssetRetry`），入口脚本与样式表加载失败时由 `index.html` 内的内联脚本自动重建请求，三次仍失败才显示带「重新接入」按钮的可读提示，而不是停在白屏。
+
 触摸端还处理了三件 Safari 特有的事：`100dvh` 贴合地址栏、`viewport-fit=cover` 与安全区留白、以及 WebGL 上下文被系统回收时的提示层（`webglcontextlost` / `webglcontextrestored`，恢复失败给出重载入口，档案都在 IndexedDB 里不会丢）。
 
 ## 窗口布局
@@ -119,6 +121,12 @@ src/
 ![手机竖屏](08-mobile-iphone.png)
 
 ![iPad 横屏](09-mobile-ipad.png)
+
+移动端全屏终端与线上实拍（终端压在剧情面板之上，窄屏用实色底避免顶栏透出残影）：
+
+![移动端终端](10-mobile-terminal.png)
+
+![线上移动端](11-mobile-live-iphone.png)
 
 
 | 文件 | 画面 |

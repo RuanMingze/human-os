@@ -345,6 +345,9 @@ button {
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel);
   overflow: hidden;
+  /* 与剧情面板同属 .window-layer 的层叠上下文：窗口必须在剧情面板之上，
+     否则重叠区（移动端全屏时是整屏）会看到剧情面板压在窗口内容上 */
+  z-index: 2;
 }
 
 .window-titlebar {
@@ -500,6 +503,12 @@ button {
   color: var(--color-text);
   font-family: var(--font-mono);
   font-size: 13px;
+}
+
+/* 终端根元素只有 .terminal 类，不带 .window：层级必须在这里单独给出，
+   否则会被同层的剧情面板（z-index: 1）压在下面 */
+.terminal {
+  z-index: 2;
 }
 
 .terminal-input::placeholder {
@@ -886,7 +895,8 @@ button {
   border: 1px solid var(--color-border);
   border-radius: var(--radius-panel);
   box-shadow: var(--shadow-panel);
-  z-index: 25;
+  /* 与窗口同属 .window-layer：数值只在本层内比较，窗口为 2，剧情面板必须在它下面 */
+  z-index: 1;
 }
 
 .story-panel-titlebar {
@@ -1436,6 +1446,13 @@ button {
 
   .terminal {
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* 全屏窗口用实色底：0.92 透明度会让顶栏与体征条在终端背后透出残影 */
+  .window,
+  .terminal,
+  .memory-window {
+    background: var(--color-panel-solid);
   }
 
   .memory-window {
